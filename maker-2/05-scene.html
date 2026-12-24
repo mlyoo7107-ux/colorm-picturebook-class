@@ -228,6 +228,70 @@ function storyPlace(place){
   const p = String((ColorM.getProject().plan||{}).place||'').trim();
   return p && place.indexOf(p) < 0 ? p : '';
 }
+
+// ---------- 장면마다 시간·조명 맞추기 ----------
+// 그림 구성 → 장소 → 장면 설명 순서로 읽고, 단서가 없으면 01 기획의 시간과 기본 조명을 씁니다.
+const SCENE_TIMES = [
+  ['새벽', /새벽|동틀|동이 트|해돋이|일출/],
+  ['아침', /아침/],
+  ['한낮', /한낮|대낮|정오|점심/],
+  ['오후', /오후/],
+  ['해 질 녘', /노을|석양|해\s*질|해가 (지(는|고|자|면|기|려)|진|져|저물)|날이 저물|저물녘/],
+  ['저녁', /저녁|땅거미/],
+  // 먹는 밤(알밤·군밤·밤나무)이나 지난밤 이야기는 밤으로 보지 않아요
+  ['밤', /한밤|밤하늘|밤길|밤중|밤바다|밤거리|밤바람|(깊은|늦은|어두운|고요한|캄캄한|오늘|그날|날|오는|내리는|추운|더운|조용한|쓸쓸한|만난|걷는)\s*밤(?!나무|송이|톨)|밤이\s*(깊|되|찾아)|(^|[\s,，])밤(에|마다|새)(?=$|[\s,.])|달빛|별빛|보름달|초승달|(^|[,，]\s*)밤\s*(?=$|[,，]|풍경|골목|숲|마을|하늘)/]
+];
+const SCENE_LIGHTS = {
+  '새벽': '푸르스름한 새벽빛|bluish dawn light', '아침': '맑고 부드러운 아침빛|clear soft morning light',
+  '한낮': '맑고 화사한 낮빛|bright clear daylight', '오후': '부드러운 오후 햇살|soft afternoon sunlight',
+  '해 질 녘': '따뜻한 노을빛|warm sunset light', '저녁': '어스름한 저녁빛|dim evening light', '밤': '은은한 달빛|soft moonlight',
+  '비': '비 오는 날의 흐리고 차분한 빛|muted overcast light of a rainy day', '비밤': '비 오는 밤의 어둑한 빛|dim light of a rainy night',
+  '눈': '눈 오는 날의 하얗고 차분한 빛|pale calm light of a snowy day', '눈밤': '눈 오는 밤의 은은한 빛|faint light of a snowy night',
+  '갬': '비가 갠 뒤의 맑은 빛|clear light after the rain', '흐림': '흐린 날의 은은한 빛|soft light of a cloudy day', '흐림밤': '흐린 밤의 어둑한 빛|dim light of a cloudy night',
+  '햇살': '맑고 화사한 햇살|bright clear sunshine', '등불': '따뜻한 등불 빛|warm lamplight'
+};
+ColorMEN.addPairs(Object.keys(SCENE_LIGHTS).map(function(k){ return SCENE_LIGHTS[k].split('|'); }));
+
+function timeWord(texts){
+  for(const t of texts){
+    let best = null;
+    SCENE_TIMES.forEach(function(p){ const m = p[1].exec(String(t||'')); if(m && (!best || m.index < best.at)) best = {at: m.index, word: p[0]}; });
+    if(best) return best.word;
+  }
+  return '';
+}
+
+// 기획의 시간에 이 장면의 때를 더합니다. 예: "늦가을 어느 하루" + 저녁 → "늦가을 어느 하루, 저녁"
+function sceneTime(texts, planTime){
+  const plan = String(planTime||'').trim(), now = timeWord(texts), base = timeWord([plan]);
+  if(!now || now === base) return plan || now;
+  if(!plan) return now;
+  return base ? now + ' (이야기 전체 시간은 ' + plan + ')' : plan + ', ' + now;
+}
+
+function sceneLight(texts, planTime, fallback){
+  const all = texts.filter(Boolean).join('\n');
+  const L = function(k){ return SCENE_LIGHTS[k].split('|')[0]; };
+  const B = '(^|[^가-힣])';
+  const cleared = new RegExp(B + '비(가|는)?\\s*(그치(?!길|기를|지)|그친|개고|개자|갠|멈추(?!길|기를|지)|멈춘|온\\s*뒤)').test(all);
+  const rain = !cleared && (/빗속|빗방울|빗줄기|빗소리|소나기|장맛비|폭우/.test(all) || new RegExp(B + '(비|가을비|봄비|이슬비|보슬비|가랑비)(가|는|도|를|에)?\\s*(내리|내린|내려|오|온|와|왔|쏟|맞|피하|피한|뿌리|젖|그치|멈추)').test(all));
+  const snow = /함박눈|눈보라|눈송이|첫눈|눈밭|눈길을? (걷|걸)/.test(all) || new RegExp(B + '눈(이|은|도)?\\s*(내리|내린|내려|오는|온|와서|왔|쌓|덮)').test(all);
+  const cloudy = /흐린|흐리|먹구름|잿빛 하늘|회색 하늘|안개(?!꽃)/.test(all);
+  const sunny = /햇살|햇빛|햇볕|화창|맑은 하늘|파란 하늘/.test(all);
+  const lamp = /(등불|촛불|램프|전등|스탠드|가로등|모닥불|벽난로|호롱불)(?!(을|이|를|가)?\s*(꺼|끄))/.test(all);
+  const now = timeWord(texts), t = now || timeWord([planTime]), night = t === '밤';
+  let main = '';
+  if(rain) main = L(night ? '비밤' : '비');
+  else if(snow) main = L(night ? '눈밤' : '눈');
+  else if(cloudy) main = L(night ? '흐림밤' : '흐림');
+  else if(cleared && !/해 질 녘|저녁|밤/.test(t)) main = L('갬');
+  else if(now) main = L(now);
+  else if(sunny) main = L('햇살');
+  else if(t) main = L(t);
+  if(lamp) return main ? main + ', ' + L('등불') : L('등불');
+  return main || fallback;
+}
+
 const endDot = function(t){ return /[.!?…。]$/.test(t) ? t : t + '.'; };
 
 function fillSceneFields(i){
@@ -314,16 +378,17 @@ function composeScene(d){
 // 지금 화면의 입력칸 값 → 장면 데이터
 function readForm(){
   const place = $('sPlace').value.trim()||$('iBg').value.trim()||'장소 미정';
+  const cues = [$('sComposition').value, place, $('sAction').value];
   return {
     chars: $('sChars').value.trim()||'등장인물 미정',
     place: place,
-    time: $('sTime').value.trim()||'시간 미정',
+    time: sceneTime(cues, $('sTime').value)||'시간 미정',
     action: $('sAction').value.trim()||'행동 미정',
     emotion: $('sEmotion').value.trim()||'표정 미정',
     mood: $('sMood').value.trim()||'분위기 미정',
     composition: $('sComposition').value.trim()||'구도 미정',
     ratio: $('ratio').value, bg: place,
-    light: $('iLight').value, color: $('iColor').value.trim()||'컬러 분위기 미정',
+    light: sceneLight(cues, $('sTime').value, $('iLight').value), color: $('iColor').value.trim()||'컬러 분위기 미정',
     distance: sceneDistance($('sComposition').value), angle: $('iAngle').value
   };
 }
@@ -358,12 +423,13 @@ function makeAllScenes(){
   const mindOn = typeof ColorMMind !== 'undefined' && ColorMMind.hasColor();
   allCache = boardScenes.map(function(s, i){
     const place = scenePlace(s.conti, plan.place) || '장소 미정';
+    const cues = [s.conti, place, s.memo || s.content];
     const d = {
       chars: extractCastNames(s.cast) || heroName(plan) || '등장인물 미정',
-      place: place, time: plan.time || '시간 미정',
+      place: place, time: sceneTime(cues, plan.time) || '시간 미정',
       action: s.memo || s.content || '행동 미정', emotion: s.cast || '표정 미정',
       mood: plan.mood || '분위기 미정', composition: s.conti || '구도 미정',
-      ratio: common.ratio, bg: place, light: common.light,
+      ratio: common.ratio, bg: place, light: sceneLight(cues, plan.time, $('iLight').value),
       color: (mindOn && ColorMMind.toneForScene(i, n)) || common.color,
       distance: sceneDistance(s.conti), angle: common.angle
     };
