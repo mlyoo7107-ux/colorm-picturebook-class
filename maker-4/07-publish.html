@@ -63,6 +63,7 @@
 </div>
 <label>사용한 AI 도구 <small>(선택)</small><input id="pAiTools" placeholder="예: ChatGPT, 캔바"></label>
 <p class="help">AI를 썼다면 <b>책 소개 첫 줄</b>과 판권면에 알리는 문장이 자동으로 들어가요.</p>
+<div class="note hidden" id="aiStoreNote"><b>AI를 쓴 책은 미리 알아 두세요</b><br>· AI 비중이 높은 책은 <b>교보문고·리디북스에 유통되지 않아요.</b><br>· 밀리의 서재·윌라는 검수에서 받지 않을 수 있어요.<br>· 원고의 절반 이상을 AI로 썼다면 표지나 책 소개에 꼭 알려야 해요.<br>· 작가와 신청서에도 AI를 어디에 썼는지(글·삽화·표지) 표시해요.</div>
 </section>
 
 <section class="card">
@@ -82,14 +83,14 @@
 <p class="eyebrow">RESULT</p>
 <h2>작가와 등록 준비 끝!</h2>
 <div class="result-grid">
-<article class="result"><h3>① 작가와 등록 입력표</h3><p class="help" style="margin-top:0">작가와 「책 만들기」 화면을 열어 놓고, 위에서부터 항목 순서대로 복사해 넣어요.</p><div id="outForm" class="box"></div><button class="copy" type="button" onclick="ColorM.copyBox('outForm')">복사하기</button></article>
+<article class="result"><h3>① 작가와 등록 입력표</h3><p class="help" style="margin-top:0">작가와 작업실에서 <b>「출판하기 → 새 책 등록」</b>을 눌러요. 표지와 원고를 올리면 나오는 도서 정보 화면에 항목별로 복사해 넣어요.</p><div id="outForm" class="box"></div><button class="copy" type="button" onclick="ColorM.copyBox('outForm')">복사하기</button></article>
 <article class="result"><h3>② 판권면 (책 맨 마지막 페이지)</h3><p class="help" style="margin-top:0">캔바 디자인 맨 뒤에 페이지를 하나 더 만들어 이 글을 넣은 뒤 PDF로 내려받아요.</p><div id="outColophon" class="box"></div><button class="copy" type="button" onclick="ColorM.copyBox('outColophon')">복사하기</button></article>
 <article class="result"><h3>③ 작가의 말</h3><div id="outAuthor" class="box"></div><button class="copy" type="button" onclick="ColorM.copyBox('outAuthor')">복사하기</button></article>
 <article class="result"><h3>④ 등록 전 마지막 확인</h3>
 <ul class="checklist" id="checklist"></ul>
 </article>
 </div>
-<div class="note"><b>💡 참고</b> 위 항목과 순서는 작가와 이용 안내를 바탕으로 정리했어요. 화면이나 정책은 바뀔 수 있으니, 다른 부분이 있으면 작가와 화면의 안내를 따라 주세요.</div>
+<div class="note"><b>💡 참고</b> 위 항목과 순서는 작가와 이용 안내(2026년 12월 확인)를 바탕으로 정리했어요. 화면이나 정책은 바뀔 수 있으니, 다른 부분이 있으면 작가와 화면의 안내를 따라 주세요.</div>
 <div id="finishAnchor"></div>
 <div class="step-nav" id="cmStepNav"></div>
 </section>
@@ -108,11 +109,13 @@ ColorM.renderStepNav('cmStepNav','publish');
 
 const FIELD_IDS=['pTitle','pSubtitle','pAuthor','pCategory','pPrice','pIntro','pAuthorBio','pToc','pAiText','pAiImage','pAiTools','pAuthorNote'];
 const CHECKS=[
-  '표지 그림을 <b>JPG</b>로 준비했어요 (캔바 → 공유 → 다운로드 → JPG, 표지 페이지만)',
-  '본문을 <b>PDF</b>로 준비했어요 (그림이 많은 책은 PDF로 올려요)',
+  '표지 그림을 <b>JPG, 10MB 이하</b>로 준비했어요 (캔바 → 공유 → 다운로드 → JPG, 표지 페이지만)',
+  '표지부터 마지막 쪽까지 <b>PDF 하나, 50MB 이하</b>로 준비했어요 (넘으면 캔바에서 「PDF 표준」으로 다시 받아요)',
   'PDF 맨 뒤에 <b>판권면</b>과 작가의 말을 넣었어요',
+  '<b>본인 명의 휴대폰</b>을 준비했어요 (실명·휴대폰 인증이 나오면 먼저 끝내야 등록할 수 있어요)',
   '도서명에 <b>특수문자(! ? 쉼표 따옴표)나 겹친 띄어쓰기</b>가 없어요',
   '책 정보를 다 넣고 <b>「도서정보 저장하기」</b>를 눌렀어요 (안 누르면 다시 입력해야 해요)',
+  'AI를 썼다면 신청서에 표시했고, <b>교보문고·리디북스에는 유통되지 않을 수 있다</b>는 것을 확인했어요',
   '유통 신청 뒤에는 고치기 어려워서, 신청 전에 <b>제목·소개·파일을 한 번 더</b> 확인했어요',
   '맨 아래 <b>「유통 신청」</b>까지 누르고, 신청 메일을 받았어요'
 ];
@@ -209,6 +212,7 @@ function counters(){
     $(out).classList.toggle('over', n>400);
   });
   const w=titleProblems($('pTitle').value);
+  $('aiStoreNote').classList.toggle('hidden', $('pAiText').value!=='assist' && $('pAiImage').value==='hand');
   $('titleWarn').textContent = w.length ? '⚠ 도서명에 '+w.join(', ')+'가 있어요. 작가와 등록에서 문제가 될 수 있어요.' : '';
 }
 
@@ -225,6 +229,8 @@ function render(save){
 }
 function checkState(){ return [].slice.call(document.querySelectorAll('#checklist input')).map(i=>i.checked); }
 function drawChecks(saved){
+  // 항목이 7개였을 때 저장한 체크는 새로 생긴 두 항목(휴대폰, AI)을 비워 두고 자리를 맞춥니다.
+  if(saved && saved.length===7) saved=saved.slice(0,3).concat(false, saved.slice(3,5), false, saved.slice(5));
   $('checklist').innerHTML=CHECKS.map((c,i)=>'<li><label><input type="checkbox" data-i="'+i+'"'+(saved&&saved[i]?' checked':'')+'><span>'+c+'</span></label></li>').join('');
 }
 $('checklist').addEventListener('change', function(){ render(true); });
