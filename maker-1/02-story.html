@@ -44,9 +44,11 @@
 <button type="button" data-n="8">8장면</button>
 <button type="button" data-n="10">10장면</button>
 <button type="button" data-n="12" class="on">12장면 (추천)</button>
+<button type="button" data-n="14">14장면</button>
+<button type="button" data-n="16">16장면</button>
 <button type="button" data-n="custom" class="cm-hide">직접 설정</button>
 </div>
-<label id="customCountWrap" class="hidden">장면 수 직접 입력<input id="customCount" type="number" min="8" max="12" value="12"></label>
+<label id="customCountWrap" class="hidden">장면 수 직접 입력<input id="customCount" type="number" min="8" max="16" value="12"></label>
 </section>
 
 <section class="card cm-hide">
@@ -346,7 +348,7 @@ const draft = ColorM.autoSaveForm('storyForm', 'story', {extra:{
   collect: function(){ return {n: selectedCount, custom: $('customCount').value}; },
   apply: function(v){
     if(!v) return;
-    const preset = [8,10,12].indexOf(+v.n) >= 0;
+    const preset = [8,10,12,14,16].indexOf(+v.n) >= 0;
     const btn = document.querySelector('#countOptions button[data-n="'+(preset ? v.n : 'custom')+'"]');
     if(btn) btn.click();
     if(!preset && v.n){ $('customCount').value = v.n; $('customCount').dispatchEvent(new Event('change')); }

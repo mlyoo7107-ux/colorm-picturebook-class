@@ -23,7 +23,7 @@
 <body>
 <div id="cmHeader"></div>
 <header class="hero hero-sub">
-<p class="sub">스토리보드와 캐릭터를 바탕으로 <b>장면 그림 요청문</b>을 만들어요. 아래 <b>「모든 장면 한 번에 만들기」</b>를 누르면 12장면 요청문이 한 번에 나와요.<br>캔바를 쓴다면 맨 위 카드로 책 전체를 한 번에 넣을 수도 있어요.</p>
+<p class="sub">스토리보드와 캐릭터를 바탕으로 <b>장면 그림 요청문</b>을 만들어요. 아래 <b>「모든 장면 한 번에 만들기」</b>를 누르면 모든 장면의 요청문이 한 번에 나와요.<br>캔바를 쓴다면 맨 위 카드로 책 전체를 한 번에 넣을 수도 있어요.</p>
 </header>
 
 <main class="wrap">
@@ -188,17 +188,54 @@ function wireSceneOptionClicks(){
 }
 
 // "루루: 호기심 어린 눈, ...\n토토: 놀란 표정, ..." 형태에서 이름만 뽑아 "루루, 토토"로 만듭니다.
+// 한 줄에 "루루: 웃는 표정 / 토토: 놀란 표정"처럼 이어 써도 모두 찾습니다.
 function extractCastNames(castText){
-  if(!castText) return '';
-  return castText.split('\n').map(line=>line.split(':')[0].trim()).filter(Boolean).join(', ');
+  const text = String(castText||'').trim();
+  if(!text) return '';
+  const names = [];
+  const add = function(n){ n = n.trim(); if(n && names.indexOf(n) < 0) names.push(n); };
+  const project = ColorM.getProject();
+  const known = [(project.character||{}).name, heroName(project.plan||{})]
+    .concat((project.cast||[]).map(function(c){ return c && c.name; })).filter(Boolean);
+  text.split(/\n|\s*[\/／]\s*/).forEach(function(part){
+    const m = part.match(/^\s*[-•·]?\s*([^:：]{1,30})[:：]/);
+    if(m) m[1].split(/[,，]/).forEach(add);
+    else if(known.indexOf(part.trim()) >= 0) add(part);
+    else if(/[:：]/.test(text)) return; // "은수: 웃음/울음"의 울음은 이름이 아니에요
+    else if(/^[^\s,，]{1,10}$/.test(part.trim())) add(part);
+    else known.forEach(function(n){ if(part.indexOf(n) >= 0) add(n); });
+  });
+  return names.join(', ');
 }
+
+// 「그림 구성」에서 카메라 거리를 읽습니다. 여러 개면 먼저 쓴 것, 없으면 미디엄 샷.
+function sceneDistance(conti){
+  const m = String(conti||'').match(/클로즈\s*업|미디엄\s*샷|풀\s*샷|와이드\s*샷/);
+  return m ? {'클':'클로즈업','미':'미디엄 샷','풀':'풀 샷','와':'와이드 샷'}[m[0][0]] : '미디엄 샷';
+}
+
+// 「그림 구성」에서 구도 말을 뺀 나머지를 이 장면의 장소로 씁니다. 없으면 01 기획의 장소.
+function scenePlace(conti, planPlace){
+  const parts = String(conti||'').split(/[,，\n]/).map(function(x){
+    if(/구도|시점|화면 가운데/.test(x)) return '';
+    return x.replace(/(클로즈\s*업|미디엄\s*샷|풀\s*샷|와이드\s*샷)(으로|로)?/g,'').replace(/^[\s.\/·]+|[\s.\/·]+$/g,'');
+  }).filter(Boolean);
+  return parts.join(', ') || planPlace || '';
+}
+
+// 장면마다 장소가 다를 때, 기획의 장소는 이야기 전체 배경으로만 알려 줍니다.
+function storyPlace(place){
+  const p = String((ColorM.getProject().plan||{}).place||'').trim();
+  return p && place.indexOf(p) < 0 ? p : '';
+}
+const endDot = function(t){ return /[.!?…。]$/.test(t) ? t : t + '.'; };
 
 function fillSceneFields(i){
   const project = ColorM.getProject();
   const plan = project.plan || {};
   const s = boardScenes[i] || {};
   $('sChars').value = extractCastNames(s.cast) || heroName(plan);
-  $('sPlace').value = plan.place || '';
+  $('sPlace').value = scenePlace(s.conti, plan.place);
   $('sTime').value = plan.time || '';
   $('sAction').value = s.memo || s.content || '';
   $('sEmotion').value = s.cast || '';
@@ -237,16 +274,19 @@ loadCharacterInfo();
 function composeScene(d){
   const ch = ColorM.getProject().character || {};
 
-  const sceneDesc = `${d.chars}${ColorM.josa(d.chars,['이','가'])} ${d.time}, ${d.place}에서 ${d.action}. ${d.emotion}${ColorM.josa(d.emotion,['이','가'])} 드러나는 장면이며, 전체적으로 ${d.mood} 분위기를 담고 있다.`;
+  const wholePlace = storyPlace(d.place);
+  const sceneDesc = `${endDot(d.action)} 등장인물은 ${d.chars}, 장소는 ${d.place}, 시간은 ${d.time}. 표정과 행동은 ${d.emotion}. 전체 분위기는 ${d.mood}.`;
 
   const scenePrompt = [
     SCENE_LOCK_LINE,
     '',
-    `장면: ${d.chars}가(이) ${d.place}에서 ${d.action}`,
+    `등장인물: ${d.chars}`,
+    `장면: ${endDot(d.action)}`,
+    `장소/배경: ${d.place}` + (wholePlace ? ` (이야기 전체 배경은 ${wholePlace}. 이 장면은 앞에 적은 장소로 그려줘)` : ''),
     `표정/감정: ${d.emotion}`,
     `시간: ${d.time} / 분위기: ${d.mood}`,
     `화면 구도: ${d.composition} / 카메라 거리: ${d.distance} / 시점: ${d.angle}`,
-    `배경: ${d.bg} / 조명: ${d.light} / 컬러 분위기: ${d.color}`,
+    `조명: ${d.light} / 컬러 분위기: ${d.color}`,
     `이미지 비율: ${d.ratio}`,
     ch.fixedInfo ? ('\n[캐릭터 고정 정보]\n'+ch.fixedInfo) : '',
     ColorM.castBlock('kr') ? ('\n[함께 나오는 캐릭터 — 이 장면에 나오는 캐릭터만 그려줘]\n'+ColorM.castBlock('kr')) : ''
@@ -256,11 +296,13 @@ function composeScene(d){
   const scenePromptEN = [
     SCENE_LOCK_LINE_EN,
     '',
-    `Scene: ${d.chars} ${ColorMEN.translate(d.action)} at ${ColorMEN.translate(d.place)}`,
+    `Characters: ${d.chars}`,
+    `Scene: ${ColorMEN.translate(d.action)}`,
+    `Place / background: ${ColorMEN.translate(d.place)}` + (wholePlace ? ` (the whole story is set in ${ColorMEN.translate(wholePlace)}; draw this scene in the place named first)` : ''),
     `Expression: ${ColorMEN.translate(d.emotion)}`,
     `Time: ${ColorMEN.translate(d.time)} / Mood: ${ColorMEN.translate(d.mood)}`,
     `Composition: ${ColorMEN.fixed(d.composition)} / Camera distance: ${ColorMEN.fixed(d.distance)} / Angle: ${ColorMEN.fixed(d.angle)}`,
-    `Background: ${ColorMEN.translate(d.bg)} / Lighting: ${ColorMEN.fixed(d.light)} / Color palette: ${ColorMEN.translate(d.color)}`,
+    `Lighting: ${ColorMEN.fixed(d.light)} / Color palette: ${ColorMEN.translate(d.color)}`,
     `Aspect ratio: ${d.ratio}`,
     charFixedInfoEN ? ('\n[Character fixed info]\n'+charFixedInfoEN) : '',
     ColorM.castBlock('en') ? ('\n[Other characters — draw only those who appear in this scene]\n'+ColorM.castBlock('en')) : ''
@@ -271,17 +313,18 @@ function composeScene(d){
 
 // 지금 화면의 입력칸 값 → 장면 데이터
 function readForm(){
+  const place = $('sPlace').value.trim()||$('iBg').value.trim()||'장소 미정';
   return {
     chars: $('sChars').value.trim()||'등장인물 미정',
-    place: $('sPlace').value.trim()||'장소 미정',
+    place: place,
     time: $('sTime').value.trim()||'시간 미정',
     action: $('sAction').value.trim()||'행동 미정',
     emotion: $('sEmotion').value.trim()||'표정 미정',
     mood: $('sMood').value.trim()||'분위기 미정',
     composition: $('sComposition').value.trim()||'구도 미정',
-    ratio: $('ratio').value, bg: $('iBg').value.trim()||'배경 미정',
+    ratio: $('ratio').value, bg: place,
     light: $('iLight').value, color: $('iColor').value.trim()||'컬러 분위기 미정',
-    distance: $('iDistance').value, angle: $('iAngle').value
+    distance: sceneDistance($('sComposition').value), angle: $('iAngle').value
   };
 }
 
@@ -314,14 +357,15 @@ function makeAllScenes(){
   const n = boardScenes.length;
   const mindOn = typeof ColorMMind !== 'undefined' && ColorMMind.hasColor();
   allCache = boardScenes.map(function(s, i){
+    const place = scenePlace(s.conti, plan.place) || '장소 미정';
     const d = {
       chars: extractCastNames(s.cast) || heroName(plan) || '등장인물 미정',
-      place: plan.place || '장소 미정', time: plan.time || '시간 미정',
+      place: place, time: plan.time || '시간 미정',
       action: s.memo || s.content || '행동 미정', emotion: s.cast || '표정 미정',
       mood: plan.mood || '분위기 미정', composition: s.conti || '구도 미정',
-      ratio: common.ratio, bg: plan.place || common.bg, light: common.light,
+      ratio: common.ratio, bg: place, light: common.light,
       color: (mindOn && ColorMMind.toneForScene(i, n)) || common.color,
-      distance: common.distance, angle: common.angle
+      distance: sceneDistance(s.conti), angle: common.angle
     };
     return {no: s.no, title: s.title || '', d: d, out: composeScene(d)};
   });
